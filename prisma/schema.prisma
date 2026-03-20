@@ -1,0 +1,93 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Item {
+  id           String         @id @default(uuid())
+  name         String
+  sku          String?        @unique
+  stock        Int            @default(0)
+  costPrice    Float          @default(0.0)
+  sellingPrice Float          @default(0.0)
+  expiryDate   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  saleItems    SaleItem[]
+  purchaseItems PurchaseItem[]
+}
+
+model Sale {
+  id          String     @id @default(uuid())
+  totalAmount Float      @default(0.0)
+  createdAt   DateTime   @default(now())
+  
+  customerId  String?
+  customer    Customer?  @relation(fields: [customerId], references: [id])
+  
+  items       SaleItem[]
+}
+
+model SaleItem {
+  id          String   @id @default(uuid())
+  saleId      String
+  itemId      String
+  quantity    Int
+  priceAtSale Float
+  sale        Sale     @relation(fields: [saleId], references: [id])
+  item        Item     @relation(fields: [itemId], references: [id])
+}
+
+model Wholesaler {
+  id          String     @id @default(uuid())
+  name        String
+  contact     String?
+  purchases   Purchase[]
+}
+
+model Purchase {
+  id           String         @id @default(uuid())
+  wholesalerId String
+  totalAmount  Float          @default(0.0)
+  createdAt    DateTime       @default(now())
+  wholesaler   Wholesaler     @relation(fields: [wholesalerId], references: [id])
+  items        PurchaseItem[]
+}
+
+model PurchaseItem {
+  id             String   @id @default(uuid())
+  purchaseId     String
+  itemId         String
+  quantity       Int
+  costAtPurchase Float
+  batchNumber    String?
+  returnPolicy   String?
+  expiryDate     DateTime?
+  purchase       Purchase @relation(fields: [purchaseId], references: [id])
+  item           Item     @relation(fields: [itemId], references: [id])
+}
+
+model RemoteScan {
+  id        String   @id @default(uuid())
+  sessionId String
+  sku       String
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  name      String
+  email     String?
+  phone     String   @unique
+  points    Float    @default(0.0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sales     Sale[]
+}
