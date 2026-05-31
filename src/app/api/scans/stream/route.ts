@@ -20,6 +20,8 @@ export async function GET(req: Request) {
         controller.close();
       });
 
+      const encoder = new TextEncoder();
+      
       // Simple polling loop inside the stream
       while (active) {
         try {
@@ -33,7 +35,7 @@ export async function GET(req: Request) {
               if (!active) break;
               
               // Push the event to the client
-              controller.enqueue(`data: ${JSON.stringify(scan)}\n\n`);
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(scan)}\n\n`));
               
               // Mark as processed immediately
               await prisma.remoteScan.update({

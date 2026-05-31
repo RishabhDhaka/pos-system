@@ -41,6 +41,7 @@ export default function POSView() {
   });
   const [showQr, setShowQr] = useState(false);
   const itemsRef = useRef(items);
+  const processedScansRef = useRef<Set<string>>(new Set());
 
   // Sync items to ref for the SSE closure
   useEffect(() => {
@@ -49,67 +50,82 @@ export default function POSView() {
 
   useEffect(() => {
     fetchItems();
-    fetch('/api/customers').then(r => r.json()).then(data => setCustomers(data));
+    fetch('/api/customers').then(r => r.json()).then(data => setCustomers(data)).catch(err => console.error('Customers fetch error:', err));
   }, []);
 
-  // SSE Listener for Mobile Scanner
+  // Robust Polling Listener for Mobile Scanner
   useEffect(() => {
-    const eventSource = new EventSource(`/api/scans/stream?sessionId=${sessionId}`);
+    let intervalId: NodeJS.Timeout;
 
-    eventSource.onmessage = (event) => {
+    const pollScans = async () => {
       try {
-        const scan = JSON.parse(event.data);
-        const skuStr = String(scan.sku).toLowerCase().trim();
+        const res = await fetch(`/api/scans?sessionId=${sessionId}`);
+        if (!res.ok) return;
         
-        // First match against exact SKU, then Name, then Fallback to ID
-        const foundItem = itemsRef.current.find(
-          i => (i.sku && String(i.sku).toLowerCase().trim() === skuStr) ||
-               String(i.name).toLowerCase().trim() === skuStr ||
-               i.id === scan.sku
-        );
-        
-        if (foundItem) {
-          if (foundItem.stock > 0) {
-            addToCart(foundItem);
-            toast.success(`Scanned: ${foundItem.name}`, { icon: '📱' });
-          } else {
-            toast.error(`Out of stock: ${foundItem.name}`);
+        const data = await res.json();
+        if (data && data.scans && data.scans.length > 0) {
+          for (const scan of data.scans) {
+            // Strict Deduplication: Ignore if we have already processed this exact physical scan ID from the database
+            if (processedScansRef.current.has(scan.id)) continue;
+            processedScansRef.current.add(scan.id);
+
+            const skuStr = String(scan.sku).toLowerCase().trim();
+            
+            // First match against exact SKU, then Name, then Fallback to ID
+            const foundItem = itemsRef.current.find(
+              i => (i.sku && String(i.sku).toLowerCase().trim() === skuStr) ||
+                   String(i.name).toLowerCase().trim() === skuStr ||
+                   i.id === scan.sku
+            );
+            
+            if (foundItem) {
+              addToCart(foundItem);
+              toast.success(`Scanned: ${foundItem.name}`, { icon: '📱' });
+            } else {
+              toast.loading(`Looking up product: ${scan.sku}...`, { id: `create-${scan.sku}` });
+              
+              fetch('/api/items', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  name: scan.sku, // Backend automatically resolves the real name if name === sku
+                  sku: scan.sku,
+                  stock: 100,
+                  costPrice: 0,
+                  sellingPrice: 0
+                })
+              })
+              .then(async res => {
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Failed to create item");
+                return data;
+              })
+              .then(newItem => {
+                toast.success(`Created & Added: ${newItem.name}`, { id: `create-${scan.sku}`, icon: '✨' });
+                setItems(prev => [...prev, newItem]);
+                addToCart(newItem);
+              })
+              .catch(err => {
+                console.error("Auto-create error:", err);
+                toast.error(`Failed to create ${scan.sku}`, { id: `create-${scan.sku}` });
+              });
+            }
           }
-        } else {
-          toast.loading(`Auto-creating SKU: ${scan.sku}...`, { id: `create-${scan.sku}` });
-          fetch('/api/items', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name: scan.sku,
-              sku: scan.sku,
-              stock: 100,
-              costPrice: 0,
-              sellingPrice: 0
-            })
-          })
-          .then(res => res.json())
-          .then(newItem => {
-            toast.success(`Created & Added: ${scan.sku}`, { id: `create-${scan.sku}`, icon: '✨' });
-            setItems(prev => [...prev, newItem]);
-            addToCart(newItem);
-          })
-          .catch(err => {
-             toast.error(`Failed to create ${scan.sku}`, { id: `create-${scan.sku}` });
-          });
         }
       } catch (err) {
-        console.error("Error parsing streaming scan chunk", err);
+        console.error("Error polling remote scans", err);
       }
     };
 
-    return () => eventSource.close();
+    intervalId = setInterval(pollScans, 1500);
+    return () => clearInterval(intervalId);
   }, [sessionId]);
 
   const fetchItems = () => {
     fetch('/api/items')
       .then(r => r.json())
-      .then(data => setItems(data));
+      .then(data => setItems(data))
+      .catch(err => console.error('Items fetch error:', err));
   };
 
   const addToCart = (item: Item) => {
@@ -117,14 +133,12 @@ export default function POSView() {
       const existing = prev.find(i => i.id === item.id);
       if (existing) {
         if (existing.cartQuantity >= item.stock) {
-          toast.error(`Cannot add more than available stock (${item.stock})!`);
-          return prev; // Cannot exceed stock
+          toast.success(`Stock warning: Selling more than recorded inventory (${item.stock})`, { icon: '⚠️' });
         }
         return prev.map(i => i.id === item.id ? { ...i, cartQuantity: i.cartQuantity + 1 } : i);
       }
       if (item.stock < 1) {
-        toast.error('Item is out of stock!');
-        return prev; // Out of stock
+        toast.success(`Stock warning: Item inventory is currently ${item.stock}`, { icon: '⚠️' });
       }
       return [...prev, { ...item, cartQuantity: 1 }];
     });
@@ -287,8 +301,8 @@ export default function POSView() {
             <div 
               key={item.id} 
               className="card glass-panel" 
-              style={{ cursor: item.stock > 0 ? 'pointer' : 'not-allowed', opacity: item.stock > 0 ? 1 : 0.5 }}
-              onClick={() => item.stock > 0 && addToCart(item)}
+              style={{ cursor: 'pointer', opacity: item.stock > 0 ? 1 : 0.7 }}
+              onClick={() => addToCart(item)}
             >
               <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</h3>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>SKU: {item.sku || 'N/A'}</p>

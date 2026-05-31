@@ -14,7 +14,8 @@ export default function RouteGuard({ children }: { children: React.ReactNode }) 
     // Not logged in — allow only /login
     if (!user) {
       if (pathname !== '/login') {
-        router.replace('/login');
+        const search = window.location.search;
+        router.replace(`/login?returnUrl=${encodeURIComponent(pathname + search)}`);
       }
       return;
     }

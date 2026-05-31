@@ -24,7 +24,9 @@ export default function LoginPage() {
     
     const success = login(username, password, selectedRole);
     if (success) {
-      router.replace(selectedRole === 'employee' ? '/pos' : '/');
+      const searchParams = new URLSearchParams(window.location.search);
+      const returnUrl = searchParams.get('returnUrl');
+      router.replace(returnUrl || (selectedRole === 'employee' ? '/pos' : '/'));
     } else {
       setError('Invalid credentials. Please try again.');
       setIsShaking(true);

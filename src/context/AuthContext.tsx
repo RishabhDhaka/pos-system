@@ -33,7 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      const stored = sessionStorage.getItem('pos_auth');
+      const stored = localStorage.getItem('pos_auth');
       if (stored) {
         setUser(JSON.parse(stored));
       }
@@ -46,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (username === cred.username && password === cred.password) {
       const authUser: AuthUser = { username, role };
       setUser(authUser);
-      sessionStorage.setItem('pos_auth', JSON.stringify(authUser));
+      localStorage.setItem('pos_auth', JSON.stringify(authUser));
       return true;
     }
     return false;
@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     setUser(null);
-    sessionStorage.removeItem('pos_auth');
+    localStorage.removeItem('pos_auth');
   };
 
   return (

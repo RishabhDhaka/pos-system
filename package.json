@@ -12,6 +12,8 @@
     "@libsql/client": "^0.17.0",
     "@prisma/adapter-libsql": "^7.5.0",
     "@prisma/client": "^7.5.0",
+    "@zxing/browser": "^0.2.0",
+    "@zxing/library": "^0.23.0",
     "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.577.0",
     "next": "16.2.0",
@@ -29,5 +31,6 @@
     "eslint-config-next": "16.2.0",
     "prisma": "^7.5.0",
     "typescript": "^5"
-  }
+  },
+  "packageManager": "pnpm@11.5.0+sha512.dbfcc4f81cf48597afd4bc391ffdf12c11f1a9fb83a395bfa6b0a2d9cc2fd8ffebafdb1ccbd529632153f793904c2615b7f09fe1a345473fd1c35845172a8eb1"
 }
